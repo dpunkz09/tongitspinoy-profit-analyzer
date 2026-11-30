@@ -143,6 +143,13 @@ export function OverviewView({
       )
     );
 
+  const jumpToAgentTotals = () => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document
+      .getElementById('agent-totals')
+      ?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  };
+
   const headBase =
     'border-b border-slate-200 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide whitespace-nowrap';
 
@@ -246,6 +253,10 @@ export function OverviewView({
                 requiredKey="game"
               />
             )}
+            {/* The agent list sits below every game, so phones get a shortcut to it. */}
+            <button type="button" onClick={jumpToAgentTotals} className={`${BUTTON} md:hidden`}>
+              Agent totals ↓
+            </button>
             <button type="button" onClick={handleExport} className={BUTTON}>
               <Icon name="download" className="h-4 w-4" />
               Export
@@ -318,7 +329,16 @@ export function OverviewView({
         </div>
       </section>
 
-      <AgentTotals totals={agentTotals} gameCount={rows.length} />
+      {/* Shares the Overview zoom level: both tables live on this tab. */}
+      <AgentTotals
+        totals={agentTotals}
+        gameCount={rows.length}
+        isPhone={isPhone}
+        mobileLayout={mobileLayout}
+        onLayoutChange={onLayoutChange}
+        zoom={zoom}
+        onZoomChange={onZoomChange}
+      />
     </div>
   );
 }

@@ -3,9 +3,13 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { exportCsv, toCsv } from '../_lib/export';
 import { formatCount, formatNumber, signTone } from '../_lib/format';
-import type { AgentTotal } from '../_lib/types';
+import type { AgentTotal, Layout } from '../_lib/types';
 import { Icon } from './Icon';
-import { BUTTON } from './ui';
+import { BUTTON, LayoutToggle } from './ui';
+import { ZoomableTable } from './ZoomableTable';
+
+/** Cards are added in batches so long agent lists stay quick on phones. */
+const CARD_BATCH = 30;
 
 type SortKey = keyof AgentTotal;
 type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null;
@@ -35,9 +39,54 @@ const collator = new Intl.Collator(undefined, { numeric: true });
 
 const defaultDirection = (col: TotalColumn) => (col.align === 'right' ? 'desc' : 'asc');
 
-export function AgentTotals({ totals, gameCount }: { totals: AgentTotal[]; gameCount: number }) {
+const gamesLabel = (count: number) => `${formatCount(count)} ${count === 1 ? 'game' : 'games'}`;
+
+function TotalCards({ rows }: { rows: AgentTotal[] }) {
+  return (
+    <ul className="space-y-2">
+      {rows.map((row) => (
+        // content-visibility lets the phone skip drawing cards that are off screen.
+        <li key={row.agentId} className="[contain-intrinsic-size:auto_64px] [content-visibility:auto]">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
+            <div className="min-w-0">
+              <p className="font-semibold text-slate-900 [overflow-wrap:anywhere]">{row.agent || '—'}</p>
+              <p className="text-xs text-slate-500">
+                <span className="font-mono">ID {row.agentId}</span> · {gamesLabel(row.games)}
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Real Profit %</p>
+              <p className={`text-base font-semibold tabular-nums ${signTone(row.realProfitPercent)}`}>
+                {formatNumber(row.realProfitPercent)}
+              </p>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function AgentTotals({
+  totals,
+  gameCount,
+  isPhone,
+  mobileLayout,
+  onLayoutChange,
+  zoom,
+  onZoomChange,
+}: {
+  totals: AgentTotal[];
+  gameCount: number;
+  isPhone: boolean;
+  mobileLayout: Layout;
+  onLayoutChange: (layout: Layout) => void;
+  zoom: number;
+  onZoomChange: (zoom: number) => void;
+}) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>(null);
+  const [batch, setBatch] = useState({ key: '', limit: CARD_BATCH });
 
   // Typing stays responsive while a long list filters in the background.
   const deferredQuery = useDeferredValue(query);
@@ -72,6 +121,13 @@ export function AgentTotals({ totals, gameCount }: { totals: AgentTotal[]; gameC
       return null;
     });
 
+  const showCards = isPhone && mobileLayout === 'cards';
+
+  // A new search or sort starts again from the first batch.
+  const batchKey = `${deferredQuery}|${sort?.key}|${sort?.dir}`;
+  const cardLimit = batch.key === batchKey ? batch.limit : CARD_BATCH;
+  const remaining = visibleRows.length - cardLimit;
+
   const handleExport = () =>
     void exportCsv(
       'Agent_totals',
@@ -83,9 +139,11 @@ export function AgentTotals({ totals, gameCount }: { totals: AgentTotal[]; gameC
 
   // Real Profit % stays at 0 until each game has a Profit % entered.
   const allZero = totals.every((t) => t.realProfitPercent === 0);
+  const emptyText = `No agents match “${query}”.`;
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
+    // scroll-mt clears the sticky header (plus the game tabs on phones) for the jump button.
+    <section id="agent-totals" className="scroll-mt-32 rounded-lg border border-slate-200 bg-white shadow-sm">
       <div className="space-y-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
         <div>
           <h2 className="text-sm font-semibold text-slate-900">Agent totals</h2>
@@ -111,14 +169,48 @@ export function AgentTotals({ totals, gameCount }: { totals: AgentTotal[]; gameC
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search agent or ID"
               aria-label="Search agent totals"
-              className="min-h-11 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 md:min-h-9"
+              className="min-h-11 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 sm:text-sm md:min-h-9"
             />
           </div>
 
-          <button type="button" onClick={handleExport} className={`${BUTTON} sm:ml-auto`}>
-            <Icon name="download" className="h-4 w-4" />
-            Export CSV
-          </button>
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            <LayoutToggle value={mobileLayout} onChange={onLayoutChange} />
+            <button type="button" onClick={handleExport} className={BUTTON}>
+              <Icon name="download" className="h-4 w-4" />
+              Export CSV
+            </button>
+          </div>
+
+          {showCards && (
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Sort agent totals by"
+                value={sort?.key ?? ''}
+                onChange={(e) => {
+                  const col = COLUMNS.find((c) => c.key === e.target.value);
+                  setSort(col ? { key: col.key, dir: defaultDirection(col) } : null);
+                }}
+                className="min-h-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-700"
+              >
+                <option value="">Sort: file order</option>
+                {COLUMNS.map((col) => (
+                  <option key={col.key} value={col.key}>
+                    Sort: {col.label}
+                  </option>
+                ))}
+              </select>
+              {sort && (
+                <button
+                  type="button"
+                  onClick={() => setSort({ ...sort, dir: sort.dir === 'asc' ? 'desc' : 'asc' })}
+                  className={BUTTON}
+                >
+                  <Icon name={sort.dir === 'asc' ? 'sort-asc' : 'sort-desc'} className="h-4 w-4" />
+                  {sort.dir === 'asc' ? 'Ascending' : 'Descending'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {allZero && (
@@ -128,73 +220,99 @@ export function AgentTotals({ totals, gameCount }: { totals: AgentTotal[]; gameC
         )}
       </div>
 
-      <div className="max-h-[68dvh] overflow-auto overscroll-x-contain">
-        <table className="w-full border-separate border-spacing-0 text-sm">
-          <thead>
-            <tr>
-              {COLUMNS.map((col) => {
-                const active = sort?.key === col.key;
-                return (
-                  <th
-                    key={col.key}
-                    scope="col"
-                    title={col.hint}
-                    aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={`sticky top-0 z-10 border-b border-slate-200 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide whitespace-nowrap ${
-                      col.calculated ? 'bg-blue-50 text-blue-900' : 'bg-slate-50 text-slate-600'
-                    } ${col.align === 'right' ? 'text-right' : 'text-left'}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => toggleSort(col)}
-                      className={`inline-flex min-h-8 items-center gap-1 uppercase tracking-wide hover:text-slate-900 ${
-                        col.align === 'right' ? 'flex-row-reverse' : ''
+      {showCards ? (
+        <div className="bg-slate-50 p-2">
+          {visibleRows.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-slate-500">{emptyText}</p>
+          ) : (
+            <TotalCards rows={visibleRows.slice(0, cardLimit)} />
+          )}
+          {remaining > 0 && (
+            <button
+              type="button"
+              onClick={() => setBatch({ key: batchKey, limit: cardLimit + CARD_BATCH })}
+              className={`${BUTTON} mt-2 w-full`}
+            >
+              Show {Math.min(CARD_BATCH, remaining)} more ({remaining} left)
+            </button>
+          )}
+        </div>
+      ) : (
+        <ZoomableTable
+          zoom={zoom}
+          onZoomChange={onZoomChange}
+          className="isolate max-h-[68dvh] overflow-auto overscroll-x-contain"
+        >
+          <table className="w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr>
+                {COLUMNS.map((col) => {
+                  const active = sort?.key === col.key;
+                  return (
+                    <th
+                      key={col.key}
+                      scope="col"
+                      title={col.hint}
+                      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      className={`sticky top-0 border-b border-slate-200 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide whitespace-nowrap ${
+                        col.key === 'agent' ? 'left-0 z-20' : 'z-10'
+                      } ${col.calculated ? 'bg-blue-50 text-blue-900' : 'bg-slate-50 text-slate-600'} ${
+                        col.align === 'right' ? 'text-right' : 'text-left'
                       }`}
                     >
-                      <span>{col.label}</span>
-                      <Icon
-                        name={active ? (sort.dir === 'asc' ? 'sort-asc' : 'sort-desc') : 'sort'}
-                        className={`h-3.5 w-3.5 ${active ? 'text-slate-900' : 'text-slate-400'}`}
-                      />
-                    </button>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-
-          <tbody>
-            {visibleRows.length === 0 ? (
-              <tr>
-                <td colSpan={COLUMNS.length} className="px-4 py-12 text-center text-sm text-slate-500">
-                  No agents match “{query}”.
-                </td>
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col)}
+                        className={`inline-flex min-h-8 items-center gap-1 uppercase tracking-wide hover:text-slate-900 ${
+                          col.align === 'right' ? 'flex-row-reverse' : ''
+                        }`}
+                      >
+                        <span>{col.label}</span>
+                        <Icon
+                          name={active ? (sort.dir === 'asc' ? 'sort-asc' : 'sort-desc') : 'sort'}
+                          className={`h-3.5 w-3.5 ${active ? 'text-slate-900' : 'text-slate-400'}`}
+                        />
+                      </button>
+                    </th>
+                  );
+                })}
               </tr>
-            ) : (
-              visibleRows.map((row) => (
-                <tr key={row.agentId} className="hover:bg-slate-50">
-                  <td className="max-w-[160px] truncate border-b border-slate-100 px-3 py-2.5 text-left font-medium text-slate-900 sm:max-w-[280px]">
-                    <span title={row.agent}>{row.agent || '—'}</span>
-                  </td>
-                  <td className="border-b border-slate-100 px-3 py-2.5 text-left font-mono whitespace-nowrap text-slate-600">
-                    {row.agentId}
-                  </td>
-                  <td className="border-b border-slate-100 px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-slate-700">
-                    {formatCount(row.games)}
-                  </td>
-                  <td
-                    className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums ${signTone(
-                      row.realProfitPercent
-                    )}`}
-                  >
-                    {formatNumber(row.realProfitPercent)}
+            </thead>
+
+            <tbody>
+              {visibleRows.length === 0 ? (
+                <tr>
+                  <td colSpan={COLUMNS.length} className="px-4 py-12 text-center text-sm text-slate-500">
+                    {emptyText}
                   </td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+              ) : (
+                visibleRows.map((row) => (
+                  <tr key={row.agentId} className="group">
+                    {/* The agent name stays in view while the other columns scroll sideways. */}
+                    <td className="sticky left-0 z-[1] max-w-[130px] truncate border-b border-slate-100 bg-white px-3 py-2.5 text-left font-medium text-slate-900 group-hover:bg-slate-50 sm:max-w-[280px]">
+                      <span title={row.agent}>{row.agent || '—'}</span>
+                    </td>
+                    <td className="border-b border-slate-100 px-3 py-2.5 text-left font-mono whitespace-nowrap text-slate-600 group-hover:bg-slate-50">
+                      {row.agentId}
+                    </td>
+                    <td className="border-b border-slate-100 px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-slate-700 group-hover:bg-slate-50">
+                      {formatCount(row.games)}
+                    </td>
+                    <td
+                      className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums group-hover:bg-blue-50 ${signTone(
+                        row.realProfitPercent
+                      )}`}
+                    >
+                      {formatNumber(row.realProfitPercent)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </ZoomableTable>
+      )}
     </section>
   );
 }
