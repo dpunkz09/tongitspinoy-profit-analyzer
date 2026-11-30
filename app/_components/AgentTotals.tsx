@@ -1,0 +1,200 @@
+'use client';
+
+import { useDeferredValue, useMemo, useState } from 'react';
+import { exportCsv, toCsv } from '../_lib/export';
+import { formatCount, formatNumber, signTone } from '../_lib/format';
+import type { AgentTotal } from '../_lib/types';
+import { Icon } from './Icon';
+import { BUTTON } from './ui';
+
+type SortKey = keyof AgentTotal;
+type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null;
+
+interface TotalColumn {
+  key: SortKey;
+  label: string;
+  align: 'left' | 'right';
+  calculated?: boolean;
+  hint?: string;
+}
+
+const COLUMNS: TotalColumn[] = [
+  { key: 'agent', label: 'Agent', align: 'left' },
+  { key: 'agentId', label: 'Agent ID', align: 'left' },
+  { key: 'games', label: 'Games', align: 'right', hint: 'Games this agent appears in' },
+  {
+    key: 'realProfitPercent',
+    label: 'Total Real Profit %',
+    align: 'right',
+    calculated: true,
+    hint: "The agent's Real Profit % added up across all games",
+  },
+];
+
+const collator = new Intl.Collator(undefined, { numeric: true });
+
+const defaultDirection = (col: TotalColumn) => (col.align === 'right' ? 'desc' : 'asc');
+
+export function AgentTotals({ totals, gameCount }: { totals: AgentTotal[]; gameCount: number }) {
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>(null);
+
+  // Typing stays responsive while a long list filters in the background.
+  const deferredQuery = useDeferredValue(query);
+
+  const visibleRows = useMemo(() => {
+    const q = deferredQuery.trim().toLowerCase();
+    const rows = q
+      ? totals.filter((t) => t.agentId.toLowerCase().includes(q) || t.agent.toLowerCase().includes(q))
+      : totals;
+
+    if (!sort) return rows;
+
+    const { key, dir } = sort;
+    const sign = dir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const av = a[key];
+      const bv = b[key];
+      return (
+        sign *
+        (typeof av === 'number' && typeof bv === 'number'
+          ? av - bv
+          : collator.compare(String(av), String(bv)))
+      );
+    });
+  }, [totals, deferredQuery, sort]);
+
+  const toggleSort = (col: TotalColumn) =>
+    setSort((prev) => {
+      const first = defaultDirection(col);
+      if (!prev || prev.key !== col.key) return { key: col.key, dir: first };
+      if (prev.dir === first) return { key: col.key, dir: first === 'asc' ? 'desc' : 'asc' };
+      return null;
+    });
+
+  const handleExport = () =>
+    void exportCsv(
+      'Agent_totals',
+      toCsv(
+        COLUMNS.map((c) => c.label),
+        visibleRows.map((row) => COLUMNS.map((c) => row[c.key]))
+      )
+    );
+
+  // Real Profit % stays at 0 until each game has a Profit % entered.
+  const allZero = totals.every((t) => t.realProfitPercent === 0);
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="space-y-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-900">Agent totals</h2>
+          <p className="mt-0.5 text-sm text-slate-500" aria-live="polite">
+            Real Profit % added up across {gameCount} {gameCount === 1 ? 'game' : 'games'} · Showing{' '}
+            {visibleRows.length} of {totals.length} agents
+          </p>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative sm:w-64">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="search"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search agent or ID"
+              aria-label="Search agent totals"
+              className="min-h-11 w-full rounded-md border border-slate-300 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 md:min-h-9"
+            />
+          </div>
+
+          <button type="button" onClick={handleExport} className={`${BUTTON} sm:ml-auto`}>
+            <Icon name="download" className="h-4 w-4" />
+            Export CSV
+          </button>
+        </div>
+
+        {allZero && (
+          <p className="text-xs font-medium text-amber-700">
+            Every total is 0 because no game has a Profit % yet. Open a game and enter its Profit %.
+          </p>
+        )}
+      </div>
+
+      <div className="max-h-[68dvh] overflow-auto overscroll-x-contain">
+        <table className="w-full border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr>
+              {COLUMNS.map((col) => {
+                const active = sort?.key === col.key;
+                return (
+                  <th
+                    key={col.key}
+                    scope="col"
+                    title={col.hint}
+                    aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                    className={`sticky top-0 z-10 border-b border-slate-200 px-3 py-2.5 text-xs font-semibold uppercase tracking-wide whitespace-nowrap ${
+                      col.calculated ? 'bg-blue-50 text-blue-900' : 'bg-slate-50 text-slate-600'
+                    } ${col.align === 'right' ? 'text-right' : 'text-left'}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(col)}
+                      className={`inline-flex min-h-8 items-center gap-1 uppercase tracking-wide hover:text-slate-900 ${
+                        col.align === 'right' ? 'flex-row-reverse' : ''
+                      }`}
+                    >
+                      <span>{col.label}</span>
+                      <Icon
+                        name={active ? (sort.dir === 'asc' ? 'sort-asc' : 'sort-desc') : 'sort'}
+                        className={`h-3.5 w-3.5 ${active ? 'text-slate-900' : 'text-slate-400'}`}
+                      />
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+
+          <tbody>
+            {visibleRows.length === 0 ? (
+              <tr>
+                <td colSpan={COLUMNS.length} className="px-4 py-12 text-center text-sm text-slate-500">
+                  No agents match “{query}”.
+                </td>
+              </tr>
+            ) : (
+              visibleRows.map((row) => (
+                <tr key={row.agentId} className="hover:bg-slate-50">
+                  <td className="max-w-[160px] truncate border-b border-slate-100 px-3 py-2.5 text-left font-medium text-slate-900 sm:max-w-[280px]">
+                    <span title={row.agent}>{row.agent || '—'}</span>
+                  </td>
+                  <td className="border-b border-slate-100 px-3 py-2.5 text-left font-mono whitespace-nowrap text-slate-600">
+                    {row.agentId}
+                  </td>
+                  <td className="border-b border-slate-100 px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-slate-700">
+                    {formatCount(row.games)}
+                  </td>
+                  <td
+                    className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums ${signTone(
+                      row.realProfitPercent
+                    )}`}
+                  >
+                    {formatNumber(row.realProfitPercent)}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

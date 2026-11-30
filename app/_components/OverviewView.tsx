@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo } from 'react';
-import { buildSummary } from '../_lib/calc';
+import { buildAgentTotals, buildSummary } from '../_lib/calc';
 import { OVERVIEW_COLUMNS, TARGET_SHEETS } from '../_lib/config';
 import { exportCsv, toCsv } from '../_lib/export';
 import { formatCount, formatNumber, signTone } from '../_lib/format';
 import type { Layout, OverviewColumn, OverviewKey, SheetData, SheetTotals } from '../_lib/types';
+import { AgentTotals } from './AgentTotals';
 import { Icon } from './Icon';
 import { BUTTON, ColumnMenu, Kpi, LayoutToggle, Methodology } from './ui';
 import { ZoomableTable } from './ZoomableTable';
@@ -114,6 +115,8 @@ export function OverviewView({
     () => sheets.map((sheet) => ({ sheet, ...buildSummary(sheet) })),
     [sheets]
   );
+
+  const agentTotals = useMemo(() => buildAgentTotals(sheets), [sheets]);
 
   const grand = useMemo(() => {
     const totals = Object.fromEntries(TOTAL_KEYS.map((key) => [key, 0])) as Totals;
@@ -314,6 +317,8 @@ export function OverviewView({
           <Methodology />
         </div>
       </section>
+
+      <AgentTotals totals={agentTotals} gameCount={rows.length} />
     </div>
   );
 }

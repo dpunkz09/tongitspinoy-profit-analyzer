@@ -1,5 +1,5 @@
 import { DIAMOND_DIVISOR } from './config';
-import type { GameData, SheetData, SheetTotals } from './types';
+import type { AgentTotal, GameData, SheetData, SheetTotals } from './types';
 
 export const isSummaryName = (agent: string): boolean =>
   agent.toLowerCase().replace(/\s+/g, '') === 'allplayers';
@@ -30,6 +30,42 @@ export function applyPercentage(sheet: SheetData, percentage: number): SheetData
         ((totalRealProfit * percentage) / 100) * (row.totalBetAmountPercent / 100),
     })),
   };
+}
+
+/**
+ * One entry per agent (matched by Agent ID), with Real Profit % added up over every
+ * game the agent appears in. Expects sheets that already have their Profit % applied.
+ */
+export function buildAgentTotals(sheets: SheetData[]): AgentTotal[] {
+  const byId = new Map<string, AgentTotal>();
+  // The last game each agent was counted in, so a repeated row never counts a game twice.
+  const lastGame = new Map<string, string>();
+
+  for (const sheet of sheets) {
+    for (const row of agentRowsOf(sheet)) {
+      const total = byId.get(row.agentId);
+
+      if (!total) {
+        byId.set(row.agentId, {
+          agentId: row.agentId,
+          agent: row.agent,
+          games: 1,
+          realProfitPercent: row.realProfitPercent,
+        });
+        lastGame.set(row.agentId, sheet.sheetName);
+        continue;
+      }
+
+      total.realProfitPercent += row.realProfitPercent;
+      total.agent ||= row.agent;
+      if (lastGame.get(row.agentId) !== sheet.sheetName) {
+        total.games += 1;
+        lastGame.set(row.agentId, sheet.sheetName);
+      }
+    }
+  }
+
+  return [...byId.values()];
 }
 
 /** Totals for a sheet: the file's own "All Players" row, or a computed fallback. */
