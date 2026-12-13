@@ -27,6 +27,13 @@ const COLUMNS: TotalColumn[] = [
   { key: 'agentId', label: 'Agent ID', align: 'left' },
   { key: 'games', label: 'Games', align: 'right', hint: 'Games this agent appears in' },
   {
+    key: 'realProfit',
+    label: 'Total Real Profit',
+    align: 'right',
+    calculated: true,
+    hint: "The agent's Real Profit added up across all games, before applying Profit %",
+  },
+  {
     key: 'realProfitPercent',
     label: 'Total Real Profit %',
     align: 'right',
@@ -41,25 +48,36 @@ const defaultDirection = (col: TotalColumn) => (col.align === 'right' ? 'desc' :
 
 const gamesLabel = (count: number) => `${formatCount(count)} ${count === 1 ? 'game' : 'games'}`;
 
+// Treat values displayed as 0.00 as neutral, including tiny floating-point residues.
+const displayRealProfit = (value: number) => Math.abs(value) < 0.005 ? 0 : value;
+
 function TotalCards({ rows }: { rows: AgentTotal[] }) {
   return (
     <ul className="space-y-2">
       {rows.map((row) => (
         // content-visibility lets the phone skip drawing cards that are off screen.
-        <li key={row.agentId} className="[contain-intrinsic-size:auto_64px] [content-visibility:auto]">
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
+        <li key={row.agentId} className="[contain-intrinsic-size:auto_120px] [content-visibility:auto]">
+          <div className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 shadow-sm">
             <div className="min-w-0">
               <p className="font-semibold text-slate-900 [overflow-wrap:anywhere]">{row.agent || '—'}</p>
               <p className="text-xs text-slate-500">
                 <span className="font-mono">ID {row.agentId}</span> · {gamesLabel(row.games)}
               </p>
             </div>
-            <div className="shrink-0 text-right">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Real Profit %</p>
-              <p className={`text-base font-semibold tabular-nums ${signTone(row.realProfitPercent)}`}>
-                {formatNumber(row.realProfitPercent)}
-              </p>
-            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-100 pt-2">
+              <div className="min-w-0">
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Total Real Profit</dt>
+                <dd className={`text-base font-semibold tabular-nums [overflow-wrap:anywhere] ${signTone(displayRealProfit(row.realProfit))}`}>
+                  {formatNumber(displayRealProfit(row.realProfit))}
+                </dd>
+              </div>
+              <div className="min-w-0 text-right">
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Total Real Profit %</dt>
+                <dd className={`text-base font-semibold tabular-nums [overflow-wrap:anywhere] ${signTone(row.realProfitPercent)}`}>
+                  {formatNumber(row.realProfitPercent)}
+                </dd>
+              </div>
+            </dl>
           </div>
         </li>
       ))}
@@ -137,8 +155,8 @@ export function AgentTotals({
       )
     );
 
-  // Real Profit % stays at 0 until each game has a Profit % entered.
-  const allZero = totals.every((t) => t.realProfitPercent === 0);
+  // The percentage-based total may be zero even when actual Real Profit is not.
+  const allPercentZero = totals.length > 0 && totals.every((t) => t.realProfitPercent === 0);
   const emptyText = `No agents match “${query}”.`;
 
   return (
@@ -148,7 +166,7 @@ export function AgentTotals({
         <div>
           <h2 className="text-sm font-semibold text-slate-900">Agent totals</h2>
           <p className="mt-0.5 text-sm text-slate-500" aria-live="polite">
-            Real Profit % added up across {gameCount} {gameCount === 1 ? 'game' : 'games'} · Showing{' '}
+            Real Profit and Real Profit % added up across {gameCount} {gameCount === 1 ? 'game' : 'games'} · Showing{' '}
             {visibleRows.length} of {totals.length} agents
           </p>
         </div>
@@ -213,9 +231,9 @@ export function AgentTotals({
           )}
         </div>
 
-        {allZero && (
+        {allPercentZero && (
           <p className="text-xs font-medium text-amber-700">
-            Every total is 0 because no game has a Profit % yet. Open a game and enter its Profit %.
+            All Total Real Profit % values are 0. Check the Profit % settings in each game if this is unexpected.
           </p>
         )}
       </div>
@@ -298,6 +316,13 @@ export function AgentTotals({
                     </td>
                     <td className="border-b border-slate-100 px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-slate-700 group-hover:bg-slate-50">
                       {formatCount(row.games)}
+                    </td>
+                    <td
+                      className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums group-hover:bg-blue-50 ${signTone(
+                        displayRealProfit(row.realProfit)
+                      )}`}
+                    >
+                      {formatNumber(displayRealProfit(row.realProfit))}
                     </td>
                     <td
                       className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums group-hover:bg-blue-50 ${signTone(

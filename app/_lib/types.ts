@@ -29,11 +29,12 @@ export interface SheetTotals {
   agents: number;
 }
 
-/** One agent across every game: Real Profit % added up over the games they appear in. */
+/** One agent across every game: both Real Profit and Real Profit % added up. */
 export interface AgentTotal {
   agentId: string;
   agent: string;
   games: number;
+  realProfit: number;
   realProfitPercent: number;
 }
 

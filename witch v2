@@ -1,0 +1,21 @@
+*   [33m0c31d9f[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m Merge branch 'v2'
+[31m|[m[32m\[m  
+[31m|[m * [33m77d040e[m[33m ([m[1;32mv2[m[33m)[m fixed for mobile view
+* [32m|[m [33m184610e[m fixed for mobile view
+[32m|[m [32m|[m *   [33m28e5018[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Merge pull request #1 from dpunkz09/v2
+[32m|[m [32m|[m [33m|[m[32m\[m  
+[32m|[m [32m|[m [33m|[m[32m/[m  
+[32m|[m [32m|[m[32m/[m[33m|[m   
+[32m|[m * [33m|[m [33m0fca0de[m The Overview tab now has an Agent totals section under the Game summary. It lists each agent with their Real Profit % added up across every game they appear in. I ran the totals against hand-computed numbers, rendered the Overview on desktop and phone widths, and typechecked the logic files, but I couldn't run the full Next build here, so try it in your project.
+[32m|[m * [33m|[m [33m74b7716[m optimize mobile view and usages
+[32m|[m[32m/[m [33m/[m  
+* [33m/[m [33mb8c9a87[m Add v2 files
+[33m|[m[33m/[m  
+* [33m8efa059[m added show/hide column option in overview page
+* [33m129d8bb[m pwa implementation
+* [33m5b923ac[m optimizations
+* [33m711965b[m implemented PWA
+* [33m602d3b2[m optimizations
+* [33m059fad6[m  Column Order Switched Agent is now the first column (was second) Agent ID is now the second column (was first) 2. Sticky Column Updated Changed from checking i === 0 to checking col.key === 'agent' Agent column now stays fixed on the left when scrolling horizontally Applied to: Table header (<th>) Table body cells (<td>) Table footer (<tfoot>) 3. Column Visibility Protection Only "Agent" column is now required (can't be hidden) "Agent ID" can now be hidden via the Columns menu Updated the toggle logic to only protect key === 'agent' 4. Styling Updates Agent column: sticky left-0 z-[1] with white background Agent ID: Now gets font-mono text-slate-600 for better visual distinction Agent column stays bold and prominent 5. Mobile Defaults Updated Agent listed first in mobile default columns Agent ID listed second
+* [33m1cdd479[m modified ecosystem.config.cjs
+* [33m33b7e58[m modified ecosystem.config.cjs
