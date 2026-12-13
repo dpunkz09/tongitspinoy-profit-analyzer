@@ -252,6 +252,13 @@ export default function Home() {
         onOpen={navigate}
         visibleColumns={new Set(overviewColumns)}
         onToggleColumn={(key) => updatePrefs({ overviewColumns: toggled(overviewColumns, key) })}
+        hiddenAgentTotalColumns={prefs.hiddenAgentTotalColumns}
+        onToggleAgentTotalColumn={(key) =>
+          setPrefs((prev) => ({
+            ...prev,
+            hiddenAgentTotalColumns: toggled(prev.hiddenAgentTotalColumns, key),
+          }))
+        }
         isPhone={isPhone}
         mobileLayout={prefs.mobileLayout}
         onLayoutChange={(mobileLayout) => updatePrefs({ mobileLayout })}

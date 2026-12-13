@@ -38,6 +38,9 @@ export interface AgentTotal {
   realProfitPercent: number;
 }
 
+// The two optional columns in Overview > Agent totals.
+export type AgentTotalToggleKey = 'agentId' | 'realProfit';
+
 export interface Notice {
   tone: 'error' | 'warning';
   title: string;
@@ -89,6 +92,7 @@ export interface Prefs {
   percents: Record<string, string>;
   agentColumns: ColumnKey[] | null;
   overviewColumns: OverviewKey[] | null;
+  hiddenAgentTotalColumns: AgentTotalToggleKey[];
   mobileLayout: Layout;
   tableZoom: Record<ZoomTarget, number>;
 }

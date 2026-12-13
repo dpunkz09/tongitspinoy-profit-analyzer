@@ -3,9 +3,9 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { exportCsv, toCsv } from '../_lib/export';
 import { formatCount, formatNumber, signTone } from '../_lib/format';
-import type { AgentTotal, Layout } from '../_lib/types';
+import type { AgentTotal, AgentTotalToggleKey, Layout } from '../_lib/types';
 import { Icon } from './Icon';
-import { BUTTON, LayoutToggle } from './ui';
+import { BUTTON, ColumnMenu, LayoutToggle } from './ui';
 import { ZoomableTable } from './ZoomableTable';
 
 /** Cards are added in batches so long agent lists stay quick on phones. */
@@ -42,6 +42,11 @@ const COLUMNS: TotalColumn[] = [
   },
 ];
 
+const isToggleable = (key: SortKey): key is AgentTotalToggleKey =>
+  key === 'agentId' || key === 'realProfit';
+
+const TOGGLEABLE_COLUMNS = COLUMNS.filter((col) => isToggleable(col.key));
+
 const collator = new Intl.Collator(undefined, { numeric: true });
 
 const defaultDirection = (col: TotalColumn) => (col.align === 'right' ? 'desc' : 'asc');
@@ -51,7 +56,15 @@ const gamesLabel = (count: number) => `${formatCount(count)} ${count === 1 ? 'ga
 // Treat values displayed as 0.00 as neutral, including tiny floating-point residues.
 const displayRealProfit = (value: number) => Math.abs(value) < 0.005 ? 0 : value;
 
-function TotalCards({ rows }: { rows: AgentTotal[] }) {
+function TotalCards({
+  rows,
+  showAgentId,
+  showRealProfit,
+}: {
+  rows: AgentTotal[];
+  showAgentId: boolean;
+  showRealProfit: boolean;
+}) {
   return (
     <ul className="space-y-2">
       {rows.map((row) => (
@@ -61,16 +74,19 @@ function TotalCards({ rows }: { rows: AgentTotal[] }) {
             <div className="min-w-0">
               <p className="font-semibold text-slate-900 [overflow-wrap:anywhere]">{row.agent || '—'}</p>
               <p className="text-xs text-slate-500">
-                <span className="font-mono">ID {row.agentId}</span> · {gamesLabel(row.games)}
+                {showAgentId && <><span className="font-mono">ID {row.agentId}</span> · </>}
+                {gamesLabel(row.games)}
               </p>
             </div>
-            <dl className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-100 pt-2">
-              <div className="min-w-0">
-                <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Total Real Profit</dt>
-                <dd className={`text-base font-semibold tabular-nums [overflow-wrap:anywhere] ${signTone(displayRealProfit(row.realProfit))}`}>
-                  {formatNumber(displayRealProfit(row.realProfit))}
-                </dd>
-              </div>
+            <dl className={`mt-2 grid ${showRealProfit ? 'grid-cols-2' : 'grid-cols-1'} gap-3 border-t border-slate-100 pt-2`}>
+              {showRealProfit && (
+                <div className="min-w-0">
+                  <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Total Real Profit</dt>
+                  <dd className={`text-base font-semibold tabular-nums [overflow-wrap:anywhere] ${signTone(displayRealProfit(row.realProfit))}`}>
+                    {formatNumber(displayRealProfit(row.realProfit))}
+                  </dd>
+                </div>
+              )}
               <div className="min-w-0 text-right">
                 <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500">Total Real Profit %</dt>
                 <dd className={`text-base font-semibold tabular-nums [overflow-wrap:anywhere] ${signTone(row.realProfitPercent)}`}>
@@ -88,6 +104,8 @@ function TotalCards({ rows }: { rows: AgentTotal[] }) {
 export function AgentTotals({
   totals,
   gameCount,
+  hiddenColumns,
+  onToggleColumn,
   isPhone,
   mobileLayout,
   onLayoutChange,
@@ -96,6 +114,8 @@ export function AgentTotals({
 }: {
   totals: AgentTotal[];
   gameCount: number;
+  hiddenColumns: readonly AgentTotalToggleKey[];
+  onToggleColumn: (key: AgentTotalToggleKey) => void;
   isPhone: boolean;
   mobileLayout: Layout;
   onLayoutChange: (layout: Layout) => void;
@@ -105,6 +125,18 @@ export function AgentTotals({
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>(null);
   const [batch, setBatch] = useState({ key: '', limit: CARD_BATCH });
+
+  const showAgentId = !hiddenColumns.includes('agentId');
+  const showRealProfit = !hiddenColumns.includes('realProfit');
+  const columns = COLUMNS.filter((col) => !isToggleable(col.key) || !hiddenColumns.includes(col.key));
+  const visibleColumns = new Set(columns.map((col) => col.key));
+
+  const toggleColumn = (key: SortKey) => {
+    if (!isToggleable(key)) return;
+    // Do not leave an invisible column controlling the row order.
+    if (visibleColumns.has(key)) setSort((prev) => prev?.key === key ? null : prev);
+    onToggleColumn(key);
+  };
 
   // Typing stays responsive while a long list filters in the background.
   const deferredQuery = useDeferredValue(query);
@@ -150,8 +182,8 @@ export function AgentTotals({
     void exportCsv(
       'Agent_totals',
       toCsv(
-        COLUMNS.map((c) => c.label),
-        visibleRows.map((row) => COLUMNS.map((c) => row[c.key]))
+        columns.map((c) => c.label),
+        visibleRows.map((row) => columns.map((c) => row[c.key]))
       )
     );
 
@@ -193,6 +225,12 @@ export function AgentTotals({
 
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             <LayoutToggle value={mobileLayout} onChange={onLayoutChange} />
+            <ColumnMenu<SortKey>
+              columns={TOGGLEABLE_COLUMNS}
+              visible={visibleColumns}
+              onToggle={toggleColumn}
+              requiredKey="agent"
+            />
             <button type="button" onClick={handleExport} className={BUTTON}>
               <Icon name="download" className="h-4 w-4" />
               Export CSV
@@ -205,13 +243,13 @@ export function AgentTotals({
                 aria-label="Sort agent totals by"
                 value={sort?.key ?? ''}
                 onChange={(e) => {
-                  const col = COLUMNS.find((c) => c.key === e.target.value);
+                  const col = columns.find((c) => c.key === e.target.value);
                   setSort(col ? { key: col.key, dir: defaultDirection(col) } : null);
                 }}
                 className="min-h-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-700"
               >
                 <option value="">Sort: file order</option>
-                {COLUMNS.map((col) => (
+                {columns.map((col) => (
                   <option key={col.key} value={col.key}>
                     Sort: {col.label}
                   </option>
@@ -243,7 +281,11 @@ export function AgentTotals({
           {visibleRows.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-slate-500">{emptyText}</p>
           ) : (
-            <TotalCards rows={visibleRows.slice(0, cardLimit)} />
+            <TotalCards
+              rows={visibleRows.slice(0, cardLimit)}
+              showAgentId={showAgentId}
+              showRealProfit={showRealProfit}
+            />
           )}
           {remaining > 0 && (
             <button
@@ -264,7 +306,7 @@ export function AgentTotals({
           <table className="w-full border-separate border-spacing-0 text-sm">
             <thead>
               <tr>
-                {COLUMNS.map((col) => {
+                {columns.map((col) => {
                   const active = sort?.key === col.key;
                   return (
                     <th
@@ -300,7 +342,7 @@ export function AgentTotals({
             <tbody>
               {visibleRows.length === 0 ? (
                 <tr>
-                  <td colSpan={COLUMNS.length} className="px-4 py-12 text-center text-sm text-slate-500">
+                  <td colSpan={columns.length} className="px-4 py-12 text-center text-sm text-slate-500">
                     {emptyText}
                   </td>
                 </tr>
@@ -311,19 +353,23 @@ export function AgentTotals({
                     <td className="sticky left-0 z-[1] max-w-[130px] truncate border-b border-slate-100 bg-white px-3 py-2.5 text-left font-medium text-slate-900 group-hover:bg-slate-50 sm:max-w-[280px]">
                       <span title={row.agent}>{row.agent || '—'}</span>
                     </td>
-                    <td className="border-b border-slate-100 px-3 py-2.5 text-left font-mono whitespace-nowrap text-slate-600 group-hover:bg-slate-50">
-                      {row.agentId}
-                    </td>
+                    {showAgentId && (
+                      <td className="border-b border-slate-100 px-3 py-2.5 text-left font-mono whitespace-nowrap text-slate-600 group-hover:bg-slate-50">
+                        {row.agentId}
+                      </td>
+                    )}
                     <td className="border-b border-slate-100 px-3 py-2.5 text-right whitespace-nowrap tabular-nums text-slate-700 group-hover:bg-slate-50">
                       {formatCount(row.games)}
                     </td>
-                    <td
-                      className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums group-hover:bg-blue-50 ${signTone(
-                        displayRealProfit(row.realProfit)
-                      )}`}
-                    >
-                      {formatNumber(displayRealProfit(row.realProfit))}
-                    </td>
+                    {showRealProfit && (
+                      <td
+                        className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums group-hover:bg-blue-50 ${signTone(
+                          displayRealProfit(row.realProfit)
+                        )}`}
+                      >
+                        {formatNumber(displayRealProfit(row.realProfit))}
+                      </td>
+                    )}
                     <td
                       className={`border-b border-slate-100 bg-blue-50/40 px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums group-hover:bg-blue-50 ${signTone(
                         row.realProfitPercent

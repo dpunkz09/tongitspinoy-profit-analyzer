@@ -5,7 +5,7 @@ import { buildAgentTotals, buildSummary } from '../_lib/calc';
 import { OVERVIEW_COLUMNS, TARGET_SHEETS } from '../_lib/config';
 import { exportCsv, toCsv } from '../_lib/export';
 import { formatCount, formatNumber, signTone } from '../_lib/format';
-import type { Layout, OverviewColumn, OverviewKey, SheetData, SheetTotals } from '../_lib/types';
+import type { AgentTotalToggleKey, Layout, OverviewColumn, OverviewKey, SheetData, SheetTotals } from '../_lib/types';
 import { AgentTotals } from './AgentTotals';
 import { Icon } from './Icon';
 import { BUTTON, ColumnMenu, Kpi, LayoutToggle, Methodology } from './ui';
@@ -95,6 +95,8 @@ export function OverviewView({
   onOpen,
   visibleColumns,
   onToggleColumn,
+  hiddenAgentTotalColumns,
+  onToggleAgentTotalColumn,
   isPhone,
   mobileLayout,
   onLayoutChange,
@@ -105,6 +107,8 @@ export function OverviewView({
   onOpen: (sheetName: string) => void;
   visibleColumns: ReadonlySet<OverviewKey>;
   onToggleColumn: (key: OverviewKey) => void;
+  hiddenAgentTotalColumns: readonly AgentTotalToggleKey[];
+  onToggleAgentTotalColumn: (key: AgentTotalToggleKey) => void;
   isPhone: boolean;
   mobileLayout: Layout;
   onLayoutChange: (layout: Layout) => void;
@@ -333,6 +337,8 @@ export function OverviewView({
       <AgentTotals
         totals={agentTotals}
         gameCount={rows.length}
+        hiddenColumns={hiddenAgentTotalColumns}
+        onToggleColumn={onToggleAgentTotalColumn}
         isPhone={isPhone}
         mobileLayout={mobileLayout}
         onLayoutChange={onLayoutChange}

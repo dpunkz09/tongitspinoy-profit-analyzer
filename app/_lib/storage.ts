@@ -8,6 +8,7 @@ export const DEFAULT_PREFS: Prefs = {
   percents: {},
   agentColumns: null,
   overviewColumns: null,
+  hiddenAgentTotalColumns: [],
   mobileLayout: 'cards',
   tableZoom: { overview: 1, agents: 1 },
 };
@@ -61,6 +62,10 @@ export function loadPrefs(): Prefs {
   return {
     ...DEFAULT_PREFS,
     ...saved,
+    // Older preferences have no Agent totals visibility settings.
+    hiddenAgentTotalColumns: Array.isArray(saved?.hiddenAgentTotalColumns)
+      ? saved.hiddenAgentTotalColumns.filter((key) => key === 'agentId' || key === 'realProfit')
+      : [],
     // Older saves have no zoom, and a partial one must not drop the other table's value.
     tableZoom: { ...DEFAULT_PREFS.tableZoom, ...saved?.tableZoom },
   };
